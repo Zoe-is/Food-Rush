@@ -1,0 +1,409 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isValidRacerId(id) {
+      return id in ['burger', 'pizza', 'hotdog', 'donut', 'fries'];
+    }
+
+    function isValidTrackId(id) {
+      return id in ['candy', 'city', 'dessert', 'kitchen', 'icecream', 'volcano', 'chocolate', 'neon'];
+    }
+
+    function isRoomMember(roomCode) {
+      return exists(/databases/$(database)/documents/rooms/$(roomCode)/players/$(request.auth.uid));
+    }
+
+    function isRoomHost(roomCode) {
+      return get(/databases/$(database)/documents/rooms/$(roomCode)).data.hostUid == request.auth.uid;
+    }
+
+    // Validation Blueprints
+    function isValidRoom(data, roomCode) {
+      return data.keys().hasAll([
+        'roomCode', 'hostUid', 'hostName', 'status', 'raceType', 'trackId',
+        'levelId', 'aiCount', 'maxPlayers', 'playerCount', 'trackSeed',
+        'raceStartAtMs', 'winnerUid', 'winnerName', 'winningTeam',
+        'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'roomCode', 'hostUid', 'hostName', 'status', 'raceType', 'trackId',
+        'levelId', 'aiCount', 'maxPlayers', 'playerCount', 'trackSeed',
+        'raceStartAtMs', 'winnerUid', 'winnerName', 'winningTeam',
+        'createdAt', 'updatedAt'
+      ])
+      && data.roomCode == roomCode
+      && isValidRoomCode(data.roomCode)
+      && isValidId(data.hostUid)
+      && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 24
+      && data.status in ['lobby', 'countdown', 'racing', 'finished']
+      && data.raceType in ['ffa', 'team']
+      && isValidTrackId(data.trackId)
+      && data.levelId is int && data.levelId >= 1 && data.levelId <= 5
+      && data.aiCount is int && data.aiCount >= 0 && data.aiCount <= 4
+      && data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 8
+      && data.playerCount is int && data.playerCount >= 0 && data.playerCount <= data.maxPlayers
+      && data.trackSeed is int && data.trackSeed >= 0
+      && data.raceStartAtMs is int && data.raceStartAtMs >= 0
+      && data.winnerUid is string && data.winnerUid.size() <= 128
+      && data.winnerName is string && data.winnerName.size() <= 24
+      && data.winningTeam in ['none', 'red', 'blue']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidRoomPlayer(data, uid) {
+      return data.keys().hasAll([
+        'uid', 'username', 'racerId', 'team', 'ready', 'connected',
+        'joinedAtMs', 'lastSeenAtMs', 'distance', 'laneOffset', 'speed',
+        'lateralVel', 'boostTimer', 'hitTimer', 'leanAngle', 'finished',
+        'finishTimeMs', 'raceCoins', 'recentCoinIdsCsv', 'aiSnapshotCsv', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid', 'username', 'racerId', 'team', 'ready', 'connected',
+        'joinedAtMs', 'lastSeenAtMs', 'distance', 'laneOffset', 'speed',
+        'lateralVel', 'boostTimer', 'hitTimer', 'leanAngle', 'finished',
+        'finishTimeMs', 'raceCoins', 'recentCoinIdsCsv', 'aiSnapshotCsv', 'updatedAt'
+      ])
+      && data.uid == uid
+      && isValidId(data.uid)
+      && data.username is string && data.username.size() >= 1 && data.username.size() <= 24
+      && isValidRacerId(data.racerId)
+      && data.team in ['red', 'blue']
+      && data.ready is bool
+      && data.connected is bool
+      && data.joinedAtMs is int && data.joinedAtMs >= 0
+      && data.lastSeenAtMs is int && data.lastSeenAtMs >= 0
+      && data.distance is number && data.distance >= 0 && data.distance <= 50000
+      && data.laneOffset is number && data.laneOffset >= -400 && data.laneOffset <= 400
+      && data.speed is number && data.speed >= 0 && data.speed <= 2000
+      && data.lateralVel is number && data.lateralVel >= -1500 && data.lateralVel <= 1500
+      && data.boostTimer is number && data.boostTimer >= 0 && data.boostTimer <= 10
+      && data.hitTimer is number && data.hitTimer >= 0 && data.hitTimer <= 10
+      && data.leanAngle is number && data.leanAngle >= -2 && data.leanAngle <= 2
+      && data.finished is bool
+      && data.finishTimeMs is int && data.finishTimeMs >= 0
+      && data.raceCoins is int && data.raceCoins >= 0 && data.raceCoins <= 5000
+      && data.recentCoinIdsCsv is string && data.recentCoinIdsCsv.size() <= 100 && data.recentCoinIdsCsv.matches('^[0-9,]*$')
+      && data.aiSnapshotCsv is string && data.aiSnapshotCsv.size() <= 400 && data.aiSnapshotCsv.matches('^[a-zA-Z0-9_:.,;\\-]*$')
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['uid', 'username', 'racerId', 'text', 'createdAtMs', 'createdAt'])
+      && data.keys().hasOnly(['uid', 'username', 'racerId', 'text', 'createdAtMs', 'createdAt'])
+      && isValidId(data.uid)
+      && data.username is string && data.username.size() >= 1 && data.username.size() <= 24
+      && isValidRacerId(data.racerId)
+      && data.text is string && data.text.size() >= 1 && data.text.size() <= 80
+      && data.createdAtMs is int && data.createdAtMs >= 0
+      && data.createdAt is timestamp;
+    }
+
+    function isValidRaceResultRecord(data, uid) {
+      return data.keys().hasAll([
+        'uid', 'username', 'racerId', 'team', 'finished',
+        'finishTimeMs', 'distance', 'raceCoins', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'uid', 'username', 'racerId', 'team', 'finished',
+        'finishTimeMs', 'distance', 'raceCoins', 'createdAt'
+      ])
+      && data.uid == uid
+      && isValidId(data.uid)
+      && data.username is string && data.username.size() >= 1 && data.username.size() <= 24
+      && isValidRacerId(data.racerId)
+      && data.team in ['red', 'blue', 'none']
+      && data.finished is bool
+      && data.finishTimeMs is int && data.finishTimeMs >= 0
+      && data.distance is number && data.distance >= 0 && data.distance <= 50000
+      && data.raceCoins is int && data.raceCoins >= 0 && data.raceCoins <= 5000
+      && data.createdAt is timestamp;
+    }
+
+    // Online Racing Rooms
+    match /rooms/{roomCode} {
+      // Allow direct lookup by exact 6-char room code; block listing/scraping all rooms
+      allow get: if isSignedIn() && isValidRoomCode(roomCode);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidRoomCode(roomCode)
+        && isValidRoom(incoming(), roomCode)
+        && incoming().hostUid == request.auth.uid
+        && incoming().status == 'lobby'
+        && incoming().playerCount == 1
+        && incoming().winnerUid == ''
+        && incoming().winnerName == ''
+        && incoming().winningTeam == 'none'
+        && incoming().raceStartAtMs == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/rooms/$(roomCode)/players/$(request.auth.uid));
+
+      allow update: if isSignedIn()
+        && isValidRoomCode(roomCode)
+        && isValidRoom(incoming(), roomCode)
+        && incoming().roomCode == existing().roomCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Host configures lobby options
+          (
+            existing().hostUid == request.auth.uid
+            && existing().status == 'lobby'
+            && incoming().status == 'lobby'
+            && incoming().hostUid == existing().hostUid
+            && incoming().hostName == existing().hostName
+            && incoming().playerCount == existing().playerCount
+            && incoming().maxPlayers >= existing().playerCount
+            && incoming().diff(existing()).affectedKeys().hasOnly(['trackId', 'levelId', 'aiCount', 'raceType', 'maxPlayers', 'updatedAt'])
+          )
+          ||
+          // Action 2: Host starts race countdown from lobby
+          (
+            existing().hostUid == request.auth.uid
+            && existing().status == 'lobby'
+            && incoming().status == 'countdown'
+            && incoming().hostUid == existing().hostUid
+            && incoming().hostName == existing().hostName
+            && incoming().playerCount == existing().playerCount
+            && incoming().winnerUid == ''
+            && incoming().winnerName == ''
+            && incoming().winningTeam == 'none'
+            && incoming().raceStartAtMs > 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'trackSeed', 'raceStartAtMs', 'winnerUid', 'winnerName', 'winningTeam', 'updatedAt'])
+          )
+          ||
+          // Action 3: Host transitions countdown -> racing
+          (
+            existing().hostUid == request.auth.uid
+            && existing().status == 'countdown'
+            && incoming().status == 'racing'
+            && incoming().hostUid == existing().hostUid
+            && incoming().hostName == existing().hostName
+            && incoming().playerCount == existing().playerCount
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          ||
+          // Action 4: Room member locks final race winner/result (only once while winnerUid is empty)
+          (
+            existing().status in ['countdown', 'racing']
+            && existing().winnerUid == ''
+            && incoming().status == 'finished'
+            && incoming().winnerUid != ''
+            && incoming().hostUid == existing().hostUid
+            && incoming().hostName == existing().hostName
+            && incoming().playerCount == existing().playerCount
+            && isRoomMember(roomCode)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'winnerUid', 'winnerName', 'winningTeam', 'updatedAt'])
+          )
+          ||
+          // Action 5: Host resets finished room back to lobby for a rematch
+          (
+            existing().hostUid == request.auth.uid
+            && existing().status == 'finished'
+            && incoming().status == 'lobby'
+            && incoming().hostUid == existing().hostUid
+            && incoming().hostName == existing().hostName
+            && incoming().playerCount == existing().playerCount
+            && incoming().winnerUid == ''
+            && incoming().winnerName == ''
+            && incoming().winningTeam == 'none'
+            && incoming().raceStartAtMs == 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'raceStartAtMs', 'winnerUid', 'winnerName', 'winningTeam', 'updatedAt'])
+          )
+          ||
+          // Action 6: Host closes empty room
+          (
+            existing().hostUid == request.auth.uid
+            && existing().status != 'finished'
+            && incoming().status == 'finished'
+            && incoming().playerCount == 0
+            && incoming().hostUid == existing().hostUid
+            && incoming().hostName == existing().hostName
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'playerCount', 'updatedAt'])
+          )
+          ||
+          // Action 7: Player joins lobby atomically
+          (
+            existing().status == 'lobby'
+            && existing().playerCount < existing().maxPlayers
+            && incoming().hostUid == existing().hostUid
+            && incoming().hostName == existing().hostName
+            && incoming().playerCount == existing().playerCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['playerCount', 'updatedAt'])
+            && !isRoomMember(roomCode)
+            && existsAfter(/databases/$(database)/documents/rooms/$(roomCode)/players/$(request.auth.uid))
+          )
+          ||
+          // Action 8: Non-host player leaves room atomically
+          (
+            existing().hostUid != request.auth.uid
+            && incoming().hostUid == existing().hostUid
+            && incoming().hostName == existing().hostName
+            && incoming().playerCount == existing().playerCount - 1
+            && incoming().playerCount >= 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['playerCount', 'updatedAt'])
+            && isRoomMember(roomCode)
+            && !existsAfter(/databases/$(database)/documents/rooms/$(roomCode)/players/$(request.auth.uid))
+          )
+          ||
+          // Action 9: Host leaves and transfers host to another member atomically
+          (
+            existing().hostUid == request.auth.uid
+            && existing().playerCount > 1
+            && incoming().hostUid != request.auth.uid
+            && incoming().playerCount == existing().playerCount - 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['hostUid', 'hostName', 'playerCount', 'updatedAt'])
+            && isRoomMember(roomCode)
+            && !existsAfter(/databases/$(database)/documents/rooms/$(roomCode)/players/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/rooms/$(roomCode)/players/$(incoming().hostUid))
+          )
+        );
+
+      allow delete: if isSignedIn()
+        && isValidRoomCode(roomCode)
+        && existing().hostUid == request.auth.uid
+        && existing().playerCount <= 1;
+
+      // Room Players Subcollection
+      match /players/{uid} {
+        allow get: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(uid)
+          && (uid == request.auth.uid || isRoomMember(roomCode));
+
+        allow list: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isRoomMember(roomCode);
+
+        allow create: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(uid)
+          && uid == request.auth.uid
+          && isValidRoomPlayer(incoming(), uid)
+          && incoming().updatedAt == request.time
+          && (
+            // Host creating room + self in same transaction
+            (
+              !exists(/databases/$(database)/documents/rooms/$(roomCode))
+              && getAfter(/databases/$(database)/documents/rooms/$(roomCode)).data.hostUid == request.auth.uid
+              && getAfter(/databases/$(database)/documents/rooms/$(roomCode)).data.status == 'lobby'
+              && getAfter(/databases/$(database)/documents/rooms/$(roomCode)).data.playerCount == 1
+            )
+            ||
+            // Guest joining existing open lobby in same transaction
+            (
+              exists(/databases/$(database)/documents/rooms/$(roomCode))
+              && get(/databases/$(database)/documents/rooms/$(roomCode)).data.status == 'lobby'
+              && get(/databases/$(database)/documents/rooms/$(roomCode)).data.playerCount < get(/databases/$(database)/documents/rooms/$(roomCode)).data.maxPlayers
+              && getAfter(/databases/$(database)/documents/rooms/$(roomCode)).data.playerCount == get(/databases/$(database)/documents/rooms/$(roomCode)).data.playerCount + 1
+            )
+          );
+
+        allow update: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(uid)
+          && uid == request.auth.uid
+          && isValidRoomPlayer(incoming(), uid)
+          && incoming().uid == existing().uid
+          && incoming().joinedAtMs == existing().joinedAtMs
+          && incoming().updatedAt == request.time
+          && (
+            // Lobby profile / readiness update
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'username', 'racerId', 'team', 'ready', 'connected', 'lastSeenAtMs', 'updatedAt'
+            ])
+            ||
+            // Live race telemetry & reset update
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'connected', 'lastSeenAtMs', 'distance', 'laneOffset', 'speed',
+              'lateralVel', 'boostTimer', 'hitTimer', 'leanAngle', 'finished',
+              'finishTimeMs', 'raceCoins', 'recentCoinIdsCsv', 'aiSnapshotCsv',
+              'ready', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(uid)
+          && (uid == request.auth.uid || isRoomHost(roomCode));
+      }
+
+      // Quick Chat Messages Subcollection
+      match /messages/{messageId} {
+        allow get: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(messageId)
+          && isRoomMember(roomCode);
+
+        allow list: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isRoomMember(roomCode);
+
+        allow create: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(messageId)
+          && isRoomMember(roomCode)
+          && isValidChatMessage(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().createdAt == request.time;
+
+        allow update, delete: if false;
+      }
+
+      // Immutable Finish Results Subcollection
+      match /results/{uid} {
+        allow get: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(uid)
+          && isRoomMember(roomCode);
+
+        allow list: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isRoomMember(roomCode);
+
+        allow create: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(uid)
+          && uid == request.auth.uid
+          && isRoomMember(roomCode)
+          && isValidRaceResultRecord(incoming(), uid)
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+
+        allow delete: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(uid)
+          && isRoomHost(roomCode);
+      }
+    }
+  }
+}

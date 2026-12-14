@@ -1,0 +1,295 @@
+{
+  "entities": {
+    "Room": {
+      "title": "Online Race Room",
+      "description": "Shared multiplayer racing lobby and synchronized race state.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$",
+          "description": "Unique 6-character uppercase alphanumeric room code."
+        },
+        "hostUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "status": {
+          "type": "string",
+          "enum": ["lobby", "countdown", "racing", "finished"]
+        },
+        "raceType": {
+          "type": "string",
+          "enum": ["ffa", "team"]
+        },
+        "trackId": {
+          "type": "string",
+          "enum": ["candy", "city", "dessert", "kitchen", "icecream", "volcano", "chocolate", "neon"]
+        },
+        "levelId": {
+          "type": "integer"
+        },
+        "aiCount": {
+          "type": "integer"
+        },
+        "maxPlayers": {
+          "type": "integer"
+        },
+        "playerCount": {
+          "type": "integer"
+        },
+        "trackSeed": {
+          "type": "integer"
+        },
+        "raceStartAtMs": {
+          "type": "integer"
+        },
+        "winnerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "winnerName": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "winningTeam": {
+          "type": "string",
+          "enum": ["none", "red", "blue"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "roomCode",
+        "hostUid",
+        "hostName",
+        "status",
+        "raceType",
+        "trackId",
+        "levelId",
+        "aiCount",
+        "maxPlayers",
+        "playerCount",
+        "trackSeed",
+        "raceStartAtMs",
+        "winnerUid",
+        "winnerName",
+        "winningTeam",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoomPlayer": {
+      "title": "Online Room Player",
+      "description": "Connected player state inside an online racing room.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "racerId": {
+          "type": "string",
+          "enum": ["burger", "pizza", "hotdog", "donut", "fries"]
+        },
+        "team": {
+          "type": "string",
+          "enum": ["red", "blue"]
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "joinedAtMs": {
+          "type": "integer"
+        },
+        "lastSeenAtMs": {
+          "type": "integer"
+        },
+        "distance": {
+          "type": "number"
+        },
+        "laneOffset": {
+          "type": "number"
+        },
+        "speed": {
+          "type": "number"
+        },
+        "lateralVel": {
+          "type": "number"
+        },
+        "boostTimer": {
+          "type": "number"
+        },
+        "hitTimer": {
+          "type": "number"
+        },
+        "leanAngle": {
+          "type": "number"
+        },
+        "finished": {
+          "type": "boolean"
+        },
+        "finishTimeMs": {
+          "type": "integer"
+        },
+        "raceCoins": {
+          "type": "integer"
+        },
+        "recentCoinIdsCsv": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[0-9,]*$"
+        },
+        "aiSnapshotCsv": {
+          "type": "string",
+          "maxLength": 400,
+          "pattern": "^[a-zA-Z0-9_:.,;\\-]*$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "racerId",
+        "team",
+        "ready",
+        "connected",
+        "joinedAtMs",
+        "lastSeenAtMs",
+        "distance",
+        "laneOffset",
+        "speed",
+        "lateralVel",
+        "boostTimer",
+        "hitTimer",
+        "leanAngle",
+        "finished",
+        "finishTimeMs",
+        "raceCoins",
+        "recentCoinIdsCsv",
+        "aiSnapshotCsv",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "Quick Chat Message",
+      "description": "Lobby and in-race quick chat message.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "racerId": {
+          "type": "string",
+          "enum": ["burger", "pizza", "hotdog", "donut", "fries"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAtMs": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "racerId", "text", "createdAtMs", "createdAt"]
+    },
+    "RaceResultRecord": {
+      "title": "Race Result Record",
+      "description": "Immutable per-player finish record written at race end.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "racerId": {
+          "type": "string",
+          "enum": ["burger", "pizza", "hotdog", "donut", "fries"]
+        },
+        "team": {
+          "type": "string",
+          "enum": ["red", "blue", "none"]
+        },
+        "finished": {
+          "type": "boolean"
+        },
+        "finishTimeMs": {
+          "type": "integer"
+        },
+        "distance": {
+          "type": "number"
+        },
+        "raceCoins": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "racerId", "team", "finished", "finishTimeMs", "distance", "raceCoins", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Multiplayer room metadata, settings, countdown timestamp, and winner state."
+    },
+    "/rooms/{roomCode}/players/{uid}": {
+      "schema": { "$ref": "#/entities/RoomPlayer" },
+      "description": "Live per-player lobby & telemetry state inside a room."
+    },
+    "/rooms/{roomCode}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Quick chat messages sent by members of a room."
+    },
+    "/rooms/{roomCode}/results/{uid}": {
+      "schema": { "$ref": "#/entities/RaceResultRecord" },
+      "description": "Immutable race finish results recorded per participant."
+    }
+  }
+}

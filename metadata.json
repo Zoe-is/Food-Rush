@@ -1,0 +1,6 @@
+{
+  "name": "FOOD RUSH!",
+  "description": "A vibrant 2D arcade food racing game where Burger, Pizza, Hot Dog, Donut, and French Fries compete across candy, city, dessert, and kitchen tracks.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
