@@ -21,16 +21,16 @@ export function getTrackLength(trackId: TrackId, levelId: LevelId): number {
 
 /**
  * Deterministic curved road center X offset for any forward distance.
- * Straightens out cleanly near the start grid (0..550) and finish line.
+ * Straightens out smoothly near the start grid and finish line.
  */
-export function calculateRoadCenterX(distance: number, trackId: TrackId, totalLength = 10000): number {
+export function calculateRoadCenterX(distance: number, trackId: TrackId, totalLength = 18000): number {
   const track = TRACKS[trackId];
-  const startFade = Math.min(1, Math.max(0, (distance - 220) / 480));
-  const endFade = Math.min(1, Math.max(0, (totalLength - distance - 180) / 480));
+  const startFade = Math.min(1, Math.max(0, (distance - 220) / 760));
+  const endFade = Math.min(1, Math.max(0, (totalLength - distance - 240) / 760));
   const envelope = startFade * endFade;
 
   const primary = Math.sin(distance * track.curveFreq) * track.curveAmp;
-  const secondary = Math.sin(distance * track.curveFreq * 2.1 + 1.3) * (track.curveAmp * 0.35);
+  const secondary = Math.sin(distance * track.curveFreq * 1.85 + 1.3) * (track.curveAmp * 0.28);
   const result = (primary + secondary) * envelope;
   return result === 0 ? 0 : result;
 }
@@ -47,14 +47,14 @@ export function getRacerPhysics(racerId: RacerId): {
   lateralSpeed: number;
 } {
   const stats = RACERS[racerId].stats;
-  const maxSpeed = 485 + stats.topSpeed * 26; // 563 .. 615 px/s
+  const maxSpeed = 520 + stats.topSpeed * 28; // 604 .. 660 px/s
   return {
     maxSpeed,
-    boostMaxSpeed: maxSpeed * 1.44,
-    accel: 420 + stats.accel * 55,
-    brakeDecel: 660,
-    coastDecel: 230,
-    lateralSpeed: 290 + stats.handling * 42,
+    boostMaxSpeed: maxSpeed * 1.46,
+    accel: 460 + stats.accel * 58,
+    brakeDecel: 700,
+    coastDecel: 240,
+    lateralSpeed: 345 + stats.handling * 46,
   };
 }
 
@@ -209,34 +209,60 @@ export function isObstaclePlacementFair(
   existing: TrackObstacle[],
   roadHalfWidth: number
 ): boolean {
-  const nearby = existing.filter((o) => Math.abs(o.distance - candidateDist) < 120);
+  const nearby = existing.filter((o) => Math.abs(o.distance - candidateDist) < 165);
   if (nearby.length === 0) return true;
 
-  // Prevent stacking directly on top of a nearby obstacle or blocking all lanes
+  // Prevent stacking directly on top of a nearby obstacle so cars can weave comfortably
   for (const o of nearby) {
-    if (Math.abs(o.laneOffset - candidateLane) < o.radius + candidateRadius + 46) {
+    if (Math.abs(o.laneOffset - candidateLane) < o.radius + candidateRadius + 96) {
       return false;
     }
   }
 
-  // Check there is at least a 95px clear corridor somewhere across [-maxLane, +maxLane]
-  const maxLane = roadHalfWidth - 40;
+  // Guarantee at least one wide overtaking corridor (128px+) across [-maxLane, +maxLane]
+  const maxLane = roadHalfWidth - 48;
   const allNearby = [
     ...nearby,
     { laneOffset: candidateLane, radius: candidateRadius },
   ];
 
-  let clearSlotFound = false;
-  for (let sample = -maxLane; sample <= maxLane; sample += 24) {
+  let clearSlots = 0;
+  for (let sample = -maxLane; sample <= maxLane; sample += 28) {
     const blocked = allNearby.some(
-      (o) => Math.abs(o.laneOffset - sample) < o.radius + RACER_RADIUS + 14
+      (o) => Math.abs(o.laneOffset - sample) < o.radius + RACER_RADIUS + 26
     );
     if (!blocked) {
-      clearSlotFound = true;
-      break;
+      clearSlots += 1;
+      if (clearSlots >= 2) return true;
+    } else {
+      clearSlots = 0;
     }
   }
-  return clearSlotFound;
+  return false;
+}
+
+/**
+ * Computes responsive camera zoom so the wider 4-lane track, curbs, roadside scenery,
+ * and generous track ahead remain clearly visible on desktop, split-screen, and mobile.
+ */
+export function calculateCameraZoom(
+  viewportWidth: number,
+  viewportHeight: number,
+  roadHalfWidth: number,
+  isBoosting = false
+): number {
+  const roadTotalWithCurbs = (roadHalfWidth + 32) * 2;
+  // Target showing full track width + generous scenic margins on both sides
+  const desiredVisibleWorldWidth =
+    viewportWidth < 640
+      ? roadTotalWithCurbs * 1.26
+      : roadTotalWithCurbs * 1.48;
+  const widthZoom = viewportWidth / Math.max(480, desiredVisibleWorldWidth);
+  // Ensure generous forward track visibility on shorter viewports too
+  const heightZoom = viewportHeight / 980;
+  const baseZoom = Math.min(widthZoom, Math.max(0.56, Math.min(0.92, heightZoom)));
+  const clamped = Math.max(0.42, Math.min(0.86, baseZoom));
+  return isBoosting ? clamped * 0.94 : clamped;
 }
 
 /**

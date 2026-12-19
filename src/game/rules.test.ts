@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TRACK_ORDER } from './data';
+import { TRACKS, TRACK_ORDER } from './data';
 import {
   applyUnlockRacer,
   applyUnlockTrack,
+  calculateCameraZoom,
   calculateRaceRewards,
   calculateRoadCenterX,
   calculateTeamStandings,
@@ -127,8 +128,9 @@ test('isObstaclePlacementFair keeps a clear driving lane on every slice', () => 
       moveAmp: 0,
     },
   ];
+  assert.equal(isObstaclePlacementFair(1010, -110, 24, existing, 340), false);
+  assert.equal(isObstaclePlacementFair(1010, 120, 24, existing, 340), true);
   assert.equal(isObstaclePlacementFair(1010, -110, 24, existing, 210), false);
-  assert.equal(isObstaclePlacementFair(1010, 80, 24, existing, 210), true);
 });
 
 test('calculateRaceRewards scales with position, level multiplier, and track coins', () => {
@@ -189,3 +191,23 @@ test('checkCircleOverlap detections and physics helpers work cleanly', () => {
   assert.equal(formatOrdinal(4), '4TH');
   assert.equal(formatRaceTime(64.35), '1:04.3');
 });
+
+test('tracks are significantly wider and longer with responsive camera zoom', () => {
+  for (const id of TRACK_ORDER) {
+    const track = TRACKS[id];
+    assert.ok(track.roadHalfWidth >= 320, `${id} should have wide 4-lane roadHalfWidth >= 320`);
+    assert.ok(track.baseLength >= 17000, `${id} should have longer baseLength >= 17000`);
+    assert.ok(track.curveFreq <= 0.0006, `${id} should have smooth sweeping curves`);
+  }
+
+  const desktopZoom = calculateCameraZoom(1440, 900, 345, false);
+  const boostZoom = calculateCameraZoom(1440, 900, 345, true);
+  const mobileZoom = calculateCameraZoom(390, 844, 345, false);
+  const splitZoom = calculateCameraZoom(720, 900, 345, false);
+
+  assert.ok(desktopZoom >= 0.6 && desktopZoom <= 0.86);
+  assert.ok(boostZoom < desktopZoom, 'boost should zoom out slightly to show more road ahead');
+  assert.ok(mobileZoom < desktopZoom, 'mobile should zoom out so full wide track stays visible');
+  assert.ok(splitZoom < desktopZoom, 'split-screen should zoom out for both players');
+});
+

@@ -19,6 +19,7 @@ export interface RenderState {
   trackLength: number;
   cameraDistance: number;
   cameraX: number;
+  cameraZoom?: number;
   shakeX: number;
   shakeY: number;
   time: number;
@@ -429,15 +430,18 @@ export function drawFoodCharacter(
     }
 
     if (label) {
-      const w = Math.max(38, label.length * 7 + 16);
+      const w = Math.max(40, label.length * 7 + 16);
+      const pillH = 18;
+      const pillY = y - 48 * scale - 6;
       ctx.fillStyle = bgCol;
-      drawRoundedRect(ctx, x - w / 2, y - 48 * scale, w, 17, 6);
+      drawRoundedRect(ctx, x - w / 2, pillY, w, pillH, 6);
       ctx.fill();
       ctx.strokeStyle = borderCol;
       ctx.lineWidth = 1.6;
       ctx.stroke();
       ctx.fillStyle = '#F8FAFC';
-      ctx.fillText(label, x, y - 36 * scale);
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, x, pillY + pillH / 2 + 0.5);
     }
     ctx.restore();
   }
@@ -1059,7 +1063,80 @@ function renderTrackBackdropAccents(
   }
 
   // Track-specific world surface signature
-  if (state.trackId === 'chocolate') {
+  if (state.trackId === 'candy') {
+    // Pastel sugar dots & frosted stepping stones on shoulders
+    ctx.save();
+    for (let d = startSlice; d < maxDist; d += sliceStep * 3) {
+      const idx = Math.floor(d / (sliceStep * 3));
+      const cx = calculateRoadCenterX(Math.max(0, d), state.trackId, state.trackLength);
+      const side = idx % 2 === 0 ? -1 : 1;
+      const [sx, sy] = worldToScreen(cx + side * (track.roadHalfWidth + 145), d);
+      ctx.fillStyle = idx % 4 === 0 ? 'rgba(255, 255, 255, 0.45)' : 'rgba(244, 63, 94, 0.16)';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 36, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  } else if (state.trackId === 'city') {
+    // Sidewalk paving slabs flanking Fast Food City highway
+    ctx.save();
+    const halfW = track.roadHalfWidth;
+    for (let d = startSlice; d < maxDist; d += sliceStep * 2) {
+      const dNext = d + sliceStep * 2;
+      const cx1 = calculateRoadCenterX(Math.max(0, d), state.trackId, state.trackLength);
+      const cx2 = calculateRoadCenterX(Math.max(0, dNext), state.trackId, state.trackLength);
+      const [sx1, sy1] = worldToScreen(cx1, d);
+      const [sx2, sy2] = worldToScreen(cx2, dNext);
+      const sw = 120 * (state.cameraZoom ?? 1);
+      const curbOffset = (halfW + 24) * (state.cameraZoom ?? 1);
+      ctx.fillStyle = Math.floor(d / (sliceStep * 2)) % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(250,204,21,0.06)';
+      ctx.beginPath();
+      ctx.moveTo(sx2 - curbOffset - sw, sy2);
+      ctx.lineTo(sx2 - curbOffset, sy2);
+      ctx.lineTo(sx1 - curbOffset, sy1 + 1);
+      ctx.lineTo(sx1 - curbOffset - sw, sy1 + 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(sx2 + curbOffset, sy2);
+      ctx.lineTo(sx2 + curbOffset + sw, sy2);
+      ctx.lineTo(sx1 + curbOffset + sw, sy1 + 1);
+      ctx.lineTo(sx1 + curbOffset, sy1 + 1);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  } else if (state.trackId === 'dessert') {
+    // Soft golden graham-cracker sand dune waves flanking the track
+    ctx.save();
+    ctx.strokeStyle = 'rgba(180, 83, 9, 0.16)';
+    ctx.lineWidth = 4;
+    for (let d = startSlice; d < maxDist; d += sliceStep * 4) {
+      const [, sy] = worldToScreen(0, d);
+      ctx.beginPath();
+      for (let gx = 0; gx <= width + 60; gx += 60) {
+        const wy = sy + Math.sin(gx * 0.015 + d * 0.008) * 14;
+        if (gx === 0) ctx.moveTo(gx, wy);
+        else ctx.lineTo(gx, wy);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (state.trackId === 'icecream') {
+    // Frosted snow drifts along the glacier edges
+    ctx.save();
+    for (let d = startSlice; d < maxDist; d += sliceStep * 3) {
+      const idx = Math.floor(d / (sliceStep * 3));
+      const cx = calculateRoadCenterX(Math.max(0, d), state.trackId, state.trackLength);
+      const side = idx % 2 === 0 ? -1 : 1;
+      const [sx, sy] = worldToScreen(cx + side * (track.roadHalfWidth + 130), d);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 52, 20, 0.12 * side, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  } else if (state.trackId === 'chocolate') {
     // Flowing liquid chocolate rivers flanking both sides of the mountain pass!
     const halfW = track.roadHalfWidth;
     for (let d = startSlice; d < maxDist; d += sliceStep) {
@@ -1069,22 +1146,21 @@ function renderTrackBackdropAccents(
       const [sx1, sy1] = worldToScreen(cx1, d);
       const [sx2, sy2] = worldToScreen(cx2, dNext);
 
-      const riverOffset = halfW + 78;
-      const riverW = 72;
-      const wave1 = Math.sin(d * 0.015 + state.time * 3) * 6;
-      const wave2 = Math.sin(dNext * 0.015 + state.time * 3) * 6;
+      const zoom = state.cameraZoom ?? 1;
+      const riverOffset = (halfW + 84) * zoom;
+      const riverW = 86 * zoom;
+      const wave1 = Math.sin(d * 0.015 + state.time * 3) * 6 * zoom;
+      const wave2 = Math.sin(dNext * 0.015 + state.time * 3) * 6 * zoom;
 
       ctx.fillStyle = '#3E1B08';
-      // Left chocolate river
       ctx.beginPath();
-      ctx.moveTo(sx2 - riverOffset - riverW + wave2, sy2);
-      ctx.lineTo(sx2 - riverOffset + wave2, sy2);
-      ctx.lineTo(sx1 - riverOffset + wave1, sy1 + 1);
-      ctx.lineTo(sx1 - riverOffset - riverW + wave1, sy1 + 1);
+      ctx.moveTo(sx2 - riverOffset - riverW + wave2, sy2 - 1.5);
+      ctx.lineTo(sx2 - riverOffset + wave2, sy2 - 1.5);
+      ctx.lineTo(sx1 - riverOffset + wave1, sy1 + 2.5);
+      ctx.lineTo(sx1 - riverOffset - riverW + wave1, sy1 + 2.5);
       ctx.closePath();
       ctx.fill();
 
-      // Right chocolate river
       ctx.beginPath();
       ctx.moveTo(sx2 + riverOffset - wave2, sy2);
       ctx.lineTo(sx2 + riverOffset + riverW - wave2, sy2);
@@ -1093,17 +1169,16 @@ function renderTrackBackdropAccents(
       ctx.closePath();
       ctx.fill();
 
-      // Caramel flow shimmer
       if (Math.floor(d / sliceStep) % 2 === 0) {
-        ctx.fillStyle = 'rgba(251, 191, 36, 0.28)';
-        ctx.fillRect(sx1 - riverOffset - riverW * 0.6 + wave1, sy1 - 6, 10, 12);
-        ctx.fillRect(sx1 + riverOffset + riverW * 0.45 - wave1, sy1 - 6, 10, 12);
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.3)';
+        ctx.fillRect(sx1 - riverOffset - riverW * 0.6 + wave1, sy1 - 5 * zoom, 10 * zoom, 12 * zoom);
+        ctx.fillRect(sx1 + riverOffset + riverW * 0.45 - wave1, sy1 - 5 * zoom, 10 * zoom, 12 * zoom);
       }
     }
   } else if (state.trackId === 'neon') {
     // Glowing cyber grid lines across the dark ground
     ctx.save();
-    ctx.strokeStyle = 'rgba(34, 211, 238, 0.16)';
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.18)';
     ctx.lineWidth = 1.5;
     for (let d = startSlice; d < maxDist; d += sliceStep * 3) {
       const [, sy] = worldToScreen(0, d);
@@ -1112,7 +1187,7 @@ function renderTrackBackdropAccents(
       ctx.lineTo(width, sy);
       ctx.stroke();
     }
-    for (let gx = (width / 2) % 120; gx < width; gx += 120) {
+    for (let gx = (width / 2) % 100; gx < width; gx += 100) {
       ctx.beginPath();
       ctx.moveTo(gx, 0);
       ctx.lineTo(gx, height);
@@ -1122,29 +1197,31 @@ function renderTrackBackdropAccents(
   } else if (state.trackId === 'kitchen') {
     // Subtle checkerboard countertop tiles outside road
     ctx.save();
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.06)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.08)';
     const tileH = sliceStep * 2;
     for (let d = startSlice; d < maxDist; d += tileH) {
       const row = Math.floor(d / tileH);
       const [, sy] = worldToScreen(0, d);
-      for (let col = 0; col < Math.ceil(width / 96); col++) {
+      const [, syNext] = worldToScreen(0, d + tileH);
+      const hPx = Math.abs(sy - syNext) + 1;
+      for (let col = 0; col < Math.ceil(width / 80); col++) {
         if ((row + col) % 2 === 0) {
-          ctx.fillRect(col * 96, sy - tileH, 96, tileH);
+          ctx.fillRect(col * 80, syNext, 80, hPx);
         }
       }
     }
     ctx.restore();
   } else if (state.trackId === 'volcano') {
-    // Glowing magma cracks outside the road
+    // Glowing magma pools and fissures outside the road
     ctx.save();
-    ctx.fillStyle = 'rgba(251, 146, 60, 0.22)';
-    for (let d = startSlice; d < maxDist; d += sliceStep * 4) {
-      const idx = Math.floor(d / (sliceStep * 4));
+    for (let d = startSlice; d < maxDist; d += sliceStep * 3) {
+      const idx = Math.floor(d / (sliceStep * 3));
       const cx = calculateRoadCenterX(Math.max(0, d), state.trackId, state.trackLength);
       const side = idx % 2 === 0 ? -1 : 1;
-      const [lx, ly] = worldToScreen(cx + side * (track.roadHalfWidth + 145), d);
+      const [lx, ly] = worldToScreen(cx + side * (track.roadHalfWidth + 150), d);
+      ctx.fillStyle = idx % 2 === 0 ? 'rgba(251, 146, 60, 0.34)' : 'rgba(239, 68, 68, 0.25)';
       ctx.beginPath();
-      ctx.ellipse(lx, ly, 42, 16, 0.2 * side, 0, Math.PI * 2);
+      ctx.ellipse(lx, ly, 48, 18, 0.2 * side, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -1244,7 +1321,8 @@ export function renderRaceFrame(
   state: RenderState
 ): void {
   const track = TRACKS[state.trackId];
-  const playerScreenY = height * 0.73;
+  const zoom = state.cameraZoom ?? 0.72;
+  const playerScreenY = height * 0.74;
 
   ctx.fillStyle = track.grassColorA;
   ctx.fillRect(0, 0, width, height);
@@ -1253,14 +1331,16 @@ export function renderRaceFrame(
   ctx.translate(state.shakeX, state.shakeY);
 
   const worldToScreen = (worldX: number, dist: number): [number, number] => {
-    const sx = width / 2 + (worldX - state.cameraX);
-    const sy = playerScreenY - (dist - state.cameraDistance);
+    const sx = width / 2 + (worldX - state.cameraX) * zoom;
+    const sy = playerScreenY - (dist - state.cameraDistance) * zoom;
     return [sx, sy];
   };
 
-  const minDist = Math.max(-220, state.cameraDistance - (height - playerScreenY) - 120);
-  const maxDist = Math.min(state.trackLength + 500, state.cameraDistance + playerScreenY + 140);
-  const sliceStep = 44;
+  const visibleBackDist = (height - playerScreenY) / zoom + 200;
+  const visibleAheadDist = playerScreenY / zoom + 240;
+  const minDist = Math.max(-240, state.cameraDistance - visibleBackDist);
+  const maxDist = Math.min(state.trackLength + 600, state.cameraDistance + visibleAheadDist);
+  const sliceStep = 56;
   const startSlice = Math.floor(minDist / sliceStep) * sliceStep;
 
   // 1. Terrain bands & track-specific surface effects
@@ -1276,107 +1356,155 @@ export function renderRaceFrame(
     worldToScreen
   );
 
-  // 2. Road curbs, asphalt, and track-specific road surface details
-  const halfW = track.roadHalfWidth;
-  const curbW = 18;
-
+  // 2. Wide 4-lane road, curbs, and track-specific surface details (clean layered passes = zero seams)
+  const halfW = track.roadHalfWidth * zoom;
+  const curbW = 22 * zoom;
+  const slices: Array<{ d: number; sx1: number; sy1: number; sx2: number; sy2: number; segIndex: number; isEven: boolean }> = [];
   for (let d = startSlice; d < maxDist; d += sliceStep) {
     const dNext = d + sliceStep;
     const cx1 = calculateRoadCenterX(Math.max(0, d), state.trackId, state.trackLength);
     const cx2 = calculateRoadCenterX(Math.max(0, dNext), state.trackId, state.trackLength);
-
     const [sx1, sy1] = worldToScreen(cx1, d);
     const [sx2, sy2] = worldToScreen(cx2, dNext);
-
     const segIndex = Math.floor(d / sliceStep);
-    const isEven = Math.abs(segIndex) % 2 === 0;
+    slices.push({ d, sx1, sy1, sx2, sy2, segIndex, isEven: Math.abs(segIndex) % 2 === 0 });
+  }
 
-    // Outer shoulder shadow
-    ctx.fillStyle = state.trackId === 'neon' ? 'rgba(232, 121, 249, 0.2)' : 'rgba(0,0,0,0.14)';
+  // Pass A: Outer shoulder shadows
+  ctx.fillStyle = state.trackId === 'neon' ? 'rgba(232, 121, 249, 0.24)' : 'rgba(0,0,0,0.16)';
+  for (const s of slices) {
     ctx.beginPath();
-    ctx.moveTo(sx2 - halfW - curbW - 8, sy2);
-    ctx.lineTo(sx2 + halfW + curbW + 8, sy2);
-    ctx.lineTo(sx1 + halfW + curbW + 8, sy1 + 1);
-    ctx.lineTo(sx1 - halfW - curbW - 8, sy1 + 1);
+    ctx.moveTo(s.sx2 - halfW - curbW - 10 * zoom, s.sy2 - 1);
+    ctx.lineTo(s.sx2 + halfW + curbW + 10 * zoom, s.sy2 - 1);
+    ctx.lineTo(s.sx1 + halfW + curbW + 10 * zoom, s.sy1 + 1.5);
+    ctx.lineTo(s.sx1 - halfW - curbW - 10 * zoom, s.sy1 + 1.5);
     ctx.closePath();
     ctx.fill();
+  }
 
-    // Curbs
-    ctx.fillStyle = isEven ? track.curbColorA : track.curbColorB;
+  // Pass B: Alternating curbs
+  for (const s of slices) {
+    ctx.fillStyle = s.isEven ? track.curbColorA : track.curbColorB;
     ctx.beginPath();
-    ctx.moveTo(sx2 - halfW - curbW, sy2);
-    ctx.lineTo(sx2 + halfW + curbW, sy2);
-    ctx.lineTo(sx1 + halfW + curbW, sy1 + 1);
-    ctx.lineTo(sx1 - halfW - curbW, sy1 + 1);
+    ctx.moveTo(s.sx2 - halfW - curbW, s.sy2 - 1);
+    ctx.lineTo(s.sx2 + halfW + curbW, s.sy2 - 1);
+    ctx.lineTo(s.sx1 + halfW + curbW, s.sy1 + 1.5);
+    ctx.lineTo(s.sx1 - halfW - curbW, s.sy1 + 1.5);
     ctx.closePath();
     ctx.fill();
+  }
 
-    // Road surface
+  // Pass C: Continuous road surface (single seamless polygon)
+  if (slices.length > 0) {
     ctx.fillStyle = track.roadColor;
     ctx.beginPath();
-    ctx.moveTo(sx2 - halfW, sy2);
-    ctx.lineTo(sx2 + halfW, sy2);
-    ctx.lineTo(sx1 + halfW, sy1 + 1);
-    ctx.lineTo(sx1 - halfW, sy1 + 1);
+    ctx.moveTo(slices[0].sx1 - halfW, slices[0].sy1 + 2);
+    for (const s of slices) {
+      ctx.lineTo(s.sx2 - halfW, s.sy2 - 1);
+    }
+    for (let i = slices.length - 1; i >= 0; i--) {
+      ctx.lineTo(slices[i].sx2 + halfW, slices[i].sy2 - 1);
+    }
+    ctx.lineTo(slices[0].sx1 + halfW, slices[0].sy1 + 2);
     ctx.closePath();
     ctx.fill();
+  }
 
-    // Ice Cream Island glossy ice sheen streaks
-    if (state.trackId === 'icecream' && segIndex % 3 === 0) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+  // Pass D: Road sheen accents, outer rails, and 4-lane dividers
+  for (const s of slices) {
+    if (state.trackId === 'icecream' && s.segIndex % 3 === 0) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
       ctx.beginPath();
-      ctx.moveTo(sx2 - halfW * 0.65, sy2);
-      ctx.lineTo(sx2 - halfW * 0.35, sy2);
-      ctx.lineTo(sx1 - halfW * 0.45, sy1 + 1);
-      ctx.lineTo(sx1 - halfW * 0.75, sy1 + 1);
+      ctx.moveTo(s.sx2 - halfW * 0.72, s.sy2 - 0.5);
+      ctx.lineTo(s.sx2 - halfW * 0.42, s.sy2 - 0.5);
+      ctx.lineTo(s.sx1 - halfW * 0.52, s.sy1 + 0.5);
+      ctx.lineTo(s.sx1 - halfW * 0.82, s.sy1 + 0.5);
+      ctx.closePath();
+      ctx.fill();
+    } else if (state.trackId === 'candy' && s.isEven) {
+      ctx.fillStyle = 'rgba(244, 114, 182, 0.1)';
+      ctx.beginPath();
+      ctx.moveTo(s.sx2 - halfW, s.sy2);
+      ctx.lineTo(s.sx2 + halfW, s.sy2);
+      ctx.lineTo(s.sx1 + halfW, s.sy1);
+      ctx.lineTo(s.sx1 - halfW, s.sy1);
+      ctx.closePath();
+      ctx.fill();
+    } else if (state.trackId === 'volcano' && s.segIndex % 4 === 0) {
+      ctx.fillStyle = 'rgba(251, 146, 60, 0.12)';
+      ctx.beginPath();
+      ctx.moveTo(s.sx2 - halfW * 0.9, s.sy2);
+      ctx.lineTo(s.sx2 + halfW * 0.9, s.sy2);
+      ctx.lineTo(s.sx1 + halfW * 0.9, s.sy1);
+      ctx.lineTo(s.sx1 - halfW * 0.9, s.sy1);
       ctx.closePath();
       ctx.fill();
     }
 
-    // Neon Food City glowing edge rails
     if (state.trackId === 'neon') {
       ctx.strokeStyle = '#22D3EE';
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = Math.max(2, 3.2 * zoom);
       ctx.beginPath();
-      ctx.moveTo(sx2 - halfW + 4, sy2);
-      ctx.lineTo(sx1 - halfW + 4, sy1);
-      ctx.moveTo(sx2 + halfW - 4, sy2);
-      ctx.lineTo(sx1 + halfW - 4, sy1);
+      ctx.moveTo(s.sx2 - halfW + 4 * zoom, s.sy2);
+      ctx.lineTo(s.sx1 - halfW + 4 * zoom, s.sy1);
+      ctx.moveTo(s.sx2 + halfW - 4 * zoom, s.sy2);
+      ctx.lineTo(s.sx1 + halfW - 4 * zoom, s.sy1);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = Math.max(1.2, 2.2 * zoom);
+      ctx.beginPath();
+      ctx.moveTo(s.sx2 - halfW + 5 * zoom, s.sy2);
+      ctx.lineTo(s.sx1 - halfW + 5 * zoom, s.sy1);
+      ctx.moveTo(s.sx2 + halfW - 5 * zoom, s.sy2);
+      ctx.lineTo(s.sx1 + halfW - 5 * zoom, s.sy1);
       ctx.stroke();
     }
 
-    // Lane dividers
-    if (isEven) {
+    if (s.isEven) {
       ctx.fillStyle = track.roadStripeColor;
-      for (const laneX of [-halfW * 0.33, halfW * 0.33]) {
+      for (const laneFrac of [-0.5, 0, 0.5]) {
+        const laneX = halfW * laneFrac;
+        const stripeW = (laneFrac === 0 ? 4.2 : 2.8) * zoom;
+        ctx.globalAlpha = laneFrac === 0 ? 0.92 : 0.62;
         ctx.beginPath();
-        ctx.moveTo(sx2 + laneX - 3, sy2 + 3);
-        ctx.lineTo(sx2 + laneX + 3, sy2 + 3);
-        ctx.lineTo(sx1 + laneX + 3, sy1 - 3);
-        ctx.lineTo(sx1 + laneX - 3, sy1 - 3);
+        ctx.moveTo(s.sx2 + laneX - stripeW, s.sy2 + 3 * zoom);
+        ctx.lineTo(s.sx2 + laneX + stripeW, s.sy2 + 3 * zoom);
+        ctx.lineTo(s.sx1 + laneX + stripeW, s.sy1 - 3 * zoom);
+        ctx.lineTo(s.sx1 + laneX - stripeW, s.sy1 - 3 * zoom);
         ctx.closePath();
         ctx.fill();
       }
+      ctx.globalAlpha = 1;
     }
   }
 
-  // 3. Roadside Scenery Decorations (per-race randomized variants & positions)
+  // 3. Two-layer Roadside Scenery Decorations
   for (const deco of state.decorations) {
-    if (deco.distance < minDist - 60 || deco.distance > maxDist + 60) continue;
+    if (deco.distance < minDist - 80 || deco.distance > maxDist + 80) continue;
     const cx = calculateRoadCenterX(deco.distance, state.trackId, state.trackLength);
-    const xWorld = cx + deco.side * (halfW + curbW + deco.offsetFromCurb);
+    const xWorld = cx + deco.side * (track.roadHalfWidth + 22 + deco.offsetFromCurb);
     const [dx, dy] = worldToScreen(xWorld, deco.distance);
-    if (dy > -90 && dy < height + 90) {
-      drawTrackProp(ctx, state.trackId, dx, dy, deco.variant, deco.scale, deco.id, state.time);
+    if (dx > -100 && dx < width + 100 && dy > -100 && dy < height + 100) {
+      drawTrackProp(
+        ctx,
+        state.trackId,
+        dx,
+        dy,
+        deco.variant,
+        deco.scale * zoom * 1.08,
+        deco.id,
+        state.time
+      );
     }
   }
 
   // 4. Start Line & Finish Line
   const drawCheckeredBanner = (dist: number, isFinish: boolean) => {
-    if (dist < minDist - 60 || dist > maxDist + 60) return;
+    if (dist < minDist - 80 || dist > maxDist + 80) return;
     const cx = calculateRoadCenterX(dist, state.trackId, state.trackLength);
     const [sx, sy] = worldToScreen(cx, dist);
-    const sqSize = 18;
+    const sqSize = Math.max(10, 22 * zoom);
     const cols = Math.floor((halfW * 2) / sqSize);
     const startX = sx - (cols * sqSize) / 2;
 
@@ -1388,21 +1516,23 @@ export function renderRaceFrame(
     }
 
     if (isFinish) {
+      const poleW = 14 * zoom;
+      const poleH = 88 * zoom;
       ctx.fillStyle = '#EF4444';
-      ctx.fillRect(sx - halfW - 14, sy - 76, 12, 76);
-      ctx.fillRect(sx + halfW + 2, sy - 76, 12, 76);
+      ctx.fillRect(sx - halfW - poleW, sy - poleH, poleW, poleH);
+      ctx.fillRect(sx + halfW, sy - poleH, poleW, poleH);
 
       ctx.fillStyle = '#0F172A';
-      drawRoundedRect(ctx, sx - halfW - 10, sy - 92, halfW * 2 + 20, 32, 8);
+      drawRoundedRect(ctx, sx - halfW - 10 * zoom, sy - poleH - 18 * zoom, halfW * 2 + 20 * zoom, 38 * zoom, 8 * zoom);
       ctx.fill();
       ctx.strokeStyle = '#FACC15';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = Math.max(2, 3.5 * zoom);
       ctx.stroke();
 
-      ctx.font = '700 18px "Fredoka", sans-serif';
+      ctx.font = `700 ${Math.max(14, Math.round(24 * zoom))}px "Fredoka", sans-serif`;
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FACC15';
-      ctx.fillText('FINISH LINE', sx, sy - 70);
+      ctx.fillText('FINISH', sx, sy - poleH + 9 * zoom);
     }
   };
 
@@ -1417,21 +1547,22 @@ export function renderRaceFrame(
 
     ctx.save();
     ctx.translate(px, py);
+    ctx.scale(zoom, zoom);
     ctx.fillStyle =
-      state.trackId === 'neon' ? 'rgba(232, 121, 249, 0.34)' : 'rgba(14, 165, 233, 0.28)';
-    drawRoundedRect(ctx, -pad.width / 2, -pad.length / 2, pad.width, pad.length, 10);
+      state.trackId === 'neon' ? 'rgba(232, 121, 249, 0.36)' : 'rgba(14, 165, 233, 0.32)';
+    drawRoundedRect(ctx, -pad.width / 2, -pad.length / 2, pad.width, pad.length, 12);
     ctx.fill();
 
     const pulse = (state.time * 4) % 1;
     for (let i = 0; i < 3; i++) {
-      const cy = pad.length / 2 - 14 - i * 18 - pulse * 10;
-      if (cy < -pad.length / 2 + 6 || cy > pad.length / 2 - 4) continue;
+      const cy = pad.length / 2 - 16 - i * 24 - pulse * 12;
+      if (cy < -pad.length / 2 + 8 || cy > pad.length / 2 - 6) continue;
       ctx.strokeStyle = i === 1 ? '#FDE047' : '#38BDF8';
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 4.5;
       ctx.beginPath();
-      ctx.moveTo(-14, cy + 7);
-      ctx.lineTo(0, cy - 5);
-      ctx.lineTo(14, cy + 7);
+      ctx.moveTo(-18, cy + 8);
+      ctx.lineTo(0, cy - 6);
+      ctx.lineTo(18, cy + 8);
       ctx.stroke();
     }
     ctx.restore();
@@ -1447,11 +1578,12 @@ export function renderRaceFrame(
     const bobY = Math.sin(state.time * 5 + coin.bobPhase) * 3;
 
     ctx.save();
-    ctx.translate(sx, sy + bobY);
+    ctx.translate(sx, sy + bobY * zoom);
+    ctx.scale(zoom, zoom);
 
     ctx.fillStyle = 'rgba(0,0,0,0.22)';
     ctx.beginPath();
-    ctx.ellipse(0, 14 - bobY, 10 * spinScale, 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 14 - bobY, 11 * spinScale, 4.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.scale(spinScale, 1);
@@ -1459,17 +1591,17 @@ export function renderRaceFrame(
     ctx.strokeStyle = '#92400E';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(0, 0, 13, 0, Math.PI * 2);
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = '#FEF08A';
     ctx.beginPath();
-    ctx.arc(0, 0, 8, 0, Math.PI * 2);
+    ctx.arc(0, 0, 9, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#B45309';
-    ctx.font = '700 11px "Fredoka", sans-serif';
+    ctx.font = '700 12px "Fredoka", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('$', 0, 1);
@@ -1481,7 +1613,11 @@ export function renderRaceFrame(
     if (obs.distance < minDist || obs.distance > maxDist) continue;
     const cx = calculateRoadCenterX(obs.distance, state.trackId, state.trackLength);
     const [ox, oy] = worldToScreen(cx + obs.laneOffset, obs.distance);
-    drawObstacle(ctx, obs, ox, oy, state.trackId, state.time);
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.scale(zoom, zoom);
+    drawObstacle(ctx, obs, 0, 0, state.trackId, state.time);
+    ctx.restore();
   }
 
   // 8. Pooled Particles
@@ -1493,17 +1629,18 @@ export function renderRaceFrame(
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.fillStyle = p.color;
+    const ps = p.size * zoom;
     if (p.shape === 'rect') {
-      ctx.fillRect(px - p.size / 2, py - p.size / 2, p.size, p.size);
+      ctx.fillRect(px - ps / 2, py - ps / 2, ps, ps);
     } else {
       ctx.beginPath();
-      ctx.arc(px, py, p.size, 0, Math.PI * 2);
+      ctx.arc(px, py, ps, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
   }
 
-  // 9. Racers (sorted top-to-bottom)
+  // 9. Racers (sorted top-to-bottom, slightly boosted scale for instant clarity)
   const sortedByY = [...state.racers].sort((a, b) => b.distance - a.distance);
   for (const r of sortedByY) {
     if (r.distance < minDist - 80 || r.distance > maxDist + 80) continue;
@@ -1515,7 +1652,7 @@ export function renderRaceFrame(
     drawFoodCharacter(ctx, r.id, {
       x: rx,
       y: ry,
-      scale: 1,
+      scale: Math.max(0.68, zoom * 1.12),
       leanAngle: r.leanAngle,
       squashX: r.squashX,
       squashY: r.squashY,
@@ -1541,7 +1678,7 @@ export function renderRaceFrame(
     const alpha = Math.min(1, (c.life / c.maxLife) * 1.4);
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.font = '700 18px "Fredoka", sans-serif';
+    ctx.font = `700 ${Math.max(13, Math.round(20 * zoom))}px "Fredoka", sans-serif`;
     ctx.textAlign = 'center';
     ctx.lineWidth = 4;
     ctx.strokeStyle = '#0F172A';

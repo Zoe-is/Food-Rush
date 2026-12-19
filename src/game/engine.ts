@@ -4,6 +4,7 @@ import { renderRaceFrame } from './renderer';
 import {
   COIN_PICKUP_RADIUS,
   RACER_RADIUS,
+  calculateCameraZoom,
   calculateRaceRewards,
   calculateRoadCenterX,
   calculateTeamStandings,
@@ -134,6 +135,8 @@ export class RaceEngine {
   private cameraXP1 = 0;
   private cameraDistanceP2 = 0;
   private cameraXP2 = 0;
+  private cameraZoomP1 = 0.82;
+  private cameraZoomP2 = 0.82;
 
   private playerCoins = [0, 0];
   private coinCombo = [0, 0];
@@ -343,8 +346,9 @@ export class RaceEngine {
     this.countdownTimer = 0;
     this.finishHoldTimer = -1;
     this.multiplayerGraceTimer = -1;
-    this.cameraDistanceP1 = 120;
+    this.cameraDistanceP1 = 220;
     this.cameraXP1 = 0;
+    this.cameraZoomP1 = 0.72;
     if (this.paused) {
       this.render();
     }
@@ -381,10 +385,12 @@ export class RaceEngine {
     this.playerCoins = [0, 0];
     this.coinCombo = [0, 0];
     this.coinComboTimer = [0, 0];
-    this.cameraDistanceP1 = 80;
+    this.cameraDistanceP1 = 120;
     this.cameraXP1 = 0;
-    this.cameraDistanceP2 = 80;
+    this.cameraDistanceP2 = 120;
     this.cameraXP2 = 0;
+    this.cameraZoomP1 = 0.72;
+    this.cameraZoomP2 = 0.72;
     this.hudEmitAccum = 0;
     this.emitHud();
   }
@@ -439,10 +445,12 @@ export class RaceEngine {
     this.coinCombo = [0, 0];
     this.coinComboTimer = [0, 0];
     const p1 = this.racers.find((r) => r.playerIndex === 0);
-    this.cameraDistanceP1 = p1 ? p1.distance : 80;
+    this.cameraDistanceP1 = p1 ? p1.distance + 90 : 120;
     this.cameraXP1 = p1 ? p1.worldX : 0;
-    this.cameraDistanceP2 = 80;
+    this.cameraDistanceP2 = 120;
     this.cameraXP2 = 0;
+    this.cameraZoomP1 = 0.72;
+    this.cameraZoomP2 = 0.72;
     this.hudEmitAccum = 0;
     this.emitHud();
   }
@@ -590,7 +598,7 @@ export class RaceEngine {
 
     const aiIds = pickOnlineAiRacers(orderedPlayers, config.aiCount);
     const total = orderedPlayers.length + aiIds.length;
-    const spread = Math.min(165, track.roadHalfWidth - 42);
+    const spread = Math.min(285, track.roadHalfWidth - 62);
 
     const gridEntries: Array<{
       slotId: string;
@@ -711,7 +719,7 @@ export class RaceEngine {
 
     if (this.mode === 'demo') {
       const opponents = RACER_ORDER.filter((id) => id !== this.launchConfig.p1Racer);
-      const gridOffsets = [-130, -65, 0, 65, 130];
+      const gridOffsets = [-230, -115, 0, 115, 230];
       const gridIds: RacerId[] = [
         opponents[0],
         opponents[1],
@@ -720,7 +728,7 @@ export class RaceEngine {
         opponents[3],
       ];
       gridIds.forEach((id, idx) => {
-        const startDist = 60 + idx * 85;
+        const startDist = 90 + idx * 125;
         this.racers.push(
           this.createRacerEntity({
             slotId: `demo-${idx}`,
@@ -731,7 +739,7 @@ export class RaceEngine {
             team: null,
             laneOffset: gridOffsets[idx],
             distance: startDist,
-            speed: 420,
+            speed: 480,
             rng,
             aggressionBase: 0.72 + idx * 0.08,
           })
@@ -746,7 +754,7 @@ export class RaceEngine {
       }
 
       const total = 1 + aiIds.length;
-      const spread = Math.min(150, track.roadHalfWidth - 52);
+      const spread = Math.min(265, track.roadHalfWidth - 68);
       const centerSlot = Math.floor(total / 2);
 
       let aiCursor = 0;
@@ -792,7 +800,7 @@ export class RaceEngine {
     } else if (this.gameMode === 'multiplayer') {
       const aiCount = this.launchConfig.multiplayerAiCount;
       const total = 2 + aiCount;
-      const spread = Math.min(155, track.roadHalfWidth - 48);
+      const spread = Math.min(265, track.roadHalfWidth - 68);
       const availableAi = RACER_ORDER.filter(
         (id) => id !== this.launchConfig.p1Racer && id !== this.launchConfig.p2Racer
       );
@@ -858,7 +866,7 @@ export class RaceEngine {
       const playerTeam = this.launchConfig.playerTeam;
       const enemyTeam: TeamId = playerTeam === 'red' ? 'blue' : 'red';
       const total = teamSize * 2;
-      const spread = Math.min(160, track.roadHalfWidth - 44);
+      const spread = Math.min(285, track.roadHalfWidth - 64);
 
       const otherRacers = RACER_ORDER.filter((id) => id !== this.launchConfig.p1Racer);
       const redRoster: Array<{ id: RacerId; isPlayer: boolean; name: string }> = [];
@@ -939,68 +947,90 @@ export class RaceEngine {
     const track = TRACKS[this.trackId];
     const level = LEVELS[this.levelId];
 
-    // Generate Varied Roadside Decorations
+    // Generate rich two-layer roadside scenery flanking the wide track
     this.decorations = [];
     let decoId = 1;
-    const baseSpacing = 175 + Math.floor(rng() * 55);
-    const minCurbOffset = this.trackId === 'chocolate' ? 162 : 58;
-    for (let d = 0; d <= this.trackLength + 300; d += baseSpacing) {
-      if (rng() > 0.12) {
+    const baseSpacing = 155 + Math.floor(rng() * 45);
+    const minCurbOffset = this.trackId === 'chocolate' ? 195 : 58;
+    for (let d = 0; d <= this.trackLength + 600; d += baseSpacing) {
+      // Near-track layer
+      if (rng() > 0.08) {
         this.decorations.push({
           id: decoId++,
-          distance: d + (rng() - 0.5) * 40,
+          distance: d + (rng() - 0.5) * 44,
           side: -1,
-          offsetFromCurb: minCurbOffset + rng() * 95,
+          offsetFromCurb: minCurbOffset + rng() * 90,
           variant: Math.floor(rng() * 4),
-          scale: 0.85 + rng() * 0.4,
+          scale: 0.9 + rng() * 0.48,
         });
       }
-      if (rng() > 0.12) {
+      if (rng() > 0.08) {
         this.decorations.push({
           id: decoId++,
-          distance: d + 40 + (rng() - 0.5) * 55,
+          distance: d + 35 + (rng() - 0.5) * 50,
           side: 1,
-          offsetFromCurb: minCurbOffset + rng() * 95,
+          offsetFromCurb: minCurbOffset + rng() * 90,
           variant: Math.floor(rng() * 4),
-          scale: 0.85 + rng() * 0.4,
+          scale: 0.9 + rng() * 0.48,
+        });
+      }
+      // Outer scenic vista layer (visible with wider zoomed-out camera)
+      if (rng() > 0.25) {
+        this.decorations.push({
+          id: decoId++,
+          distance: d + 75 + (rng() - 0.5) * 60,
+          side: -1,
+          offsetFromCurb: minCurbOffset + 195 + rng() * 210,
+          variant: Math.floor(rng() * 4),
+          scale: 1.05 + rng() * 0.65,
+        });
+      }
+      if (rng() > 0.25) {
+        this.decorations.push({
+          id: decoId++,
+          distance: d + 95 + (rng() - 0.5) * 60,
+          side: 1,
+          offsetFromCurb: minCurbOffset + 195 + rng() * 210,
+          variant: Math.floor(rng() * 4),
+          scale: 1.05 + rng() * 0.65,
         });
       }
     }
 
-    // Generate Boost Pads, Coins, and Fair Obstacles
+    // Generate Boost Pads, Coins, and Fair Obstacles across 4 wide lanes
     this.obstacles = [];
     this.coins = [];
     this.boostPads = [];
 
-    const maxOffset = track.roadHalfWidth - 42;
+    const maxOffset = track.roadHalfWidth - 54;
     let obsId = 1;
     let coinId = 1;
     let padId = 1;
 
-    // Boost Pads
-    for (let d = 820 + Math.floor(rng() * 240); d < this.trackLength - 550; d += 1100 + Math.floor(rng() * 420)) {
-      const lane = (rng() * 2 - 1) * (maxOffset * 0.74);
+    // Boost Pads spaced generously along the longer highway
+    for (let d = 900 + Math.floor(rng() * 280); d < this.trackLength - 650; d += 1250 + Math.floor(rng() * 460)) {
+      const lane = (rng() * 2 - 1) * (maxOffset * 0.78);
       this.boostPads.push({
         id: padId++,
         distance: d,
         laneOffset: lane,
-        width: 58,
-        length: 78,
+        width: 78,
+        length: 102,
       });
     }
 
-    // Coins in varied arcs
-    for (let d = 380 + Math.floor(rng() * 140); d < this.trackLength - 320; d += 330 + Math.floor(rng() * 160)) {
-      const lane = (rng() * 2 - 1) * (maxOffset * 0.78);
-      const count = 3 + Math.floor(rng() * 3);
+    // Coins in graceful sweeping arcs across all 4 lanes
+    for (let d = 420 + Math.floor(rng() * 160); d < this.trackLength - 420; d += 440 + Math.floor(rng() * 200)) {
+      const lane = (rng() * 2 - 1) * (maxOffset * 0.8);
+      const count = 4 + Math.floor(rng() * 3);
       const curveDir = rng() > 0.5 ? 1 : -1;
       for (let i = 0; i < count; i++) {
         this.coins.push({
           id: coinId++,
-          distance: d + i * 54,
+          distance: d + i * 66,
           laneOffset: Math.max(
             -maxOffset,
-            Math.min(maxOffset, lane + Math.sin(i * 0.75) * 32 * curveDir)
+            Math.min(maxOffset, lane + Math.sin(i * 0.75) * 48 * curveDir)
           ),
           collected: false,
           bobPhase: rng() * Math.PI * 2,
@@ -1008,30 +1038,33 @@ export class RaceEngine {
       }
     }
 
-    // Fair Obstacles scaled by difficulty level
-    const avgGap = Math.max(175, Math.round(305 / level.obstacleDensity));
-    for (let d = 560; d < this.trackLength - 380; d += avgGap + Math.floor(rng() * 105)) {
-      const roll = rng();
-      const kind = roll < 0.44 ? 'puddle' : roll < 0.78 ? 'solid' : 'moving';
-      const radius = kind === 'puddle' ? 27 : kind === 'moving' ? 21 : 20;
+    // Well-spaced Fair Obstacles scaled by difficulty level
+    const avgGap = Math.max(245, Math.round(410 / level.obstacleDensity));
+    for (let d = 720; d < this.trackLength - 520; d += avgGap + Math.floor(rng() * 130)) {
+      const spawnCount = level.id >= 4 && rng() > 0.62 ? 2 : 1;
+      for (let k = 0; k < spawnCount; k++) {
+        const roll = rng();
+        const kind = roll < 0.44 ? 'puddle' : roll < 0.78 ? 'solid' : 'moving';
+        const radius = kind === 'puddle' ? 30 : kind === 'moving' ? 23 : 22;
 
-      // Try up to 4 candidate lanes to guarantee fairness
-      for (let attempt = 0; attempt < 4; attempt++) {
-        const lane = (rng() * 2 - 1) * (maxOffset * 0.82);
-        if (isObstaclePlacementFair(d, lane, radius, this.obstacles, track.roadHalfWidth)) {
-          this.obstacles.push({
-            id: obsId++,
-            distance: d,
-            laneOffset: lane,
-            baseLaneOffset: lane,
-            radius,
-            kind,
-            variant: Math.floor(rng() * 3),
-            movePhase: rng() * Math.PI * 2,
-            moveSpeed: (rng() > 0.5 ? 1 : -1) * (1.55 + rng() * 1.15),
-            moveAmp: kind === 'moving' ? 54 : 0,
-          });
-          break;
+        // Try up to 6 candidate lanes to guarantee wide overtaking clearance
+        for (let attempt = 0; attempt < 6; attempt++) {
+          const lane = (rng() * 2 - 1) * (maxOffset * 0.84);
+          if (isObstaclePlacementFair(d, lane, radius, this.obstacles, track.roadHalfWidth)) {
+            this.obstacles.push({
+              id: obsId++,
+              distance: d + k * 24,
+              laneOffset: lane,
+              baseLaneOffset: lane,
+              radius,
+              kind,
+              variant: Math.floor(rng() * 3),
+              movePhase: rng() * Math.PI * 2,
+              moveSpeed: (rng() > 0.5 ? 1 : -1) * (1.45 + rng() * 1.05),
+              moveAmp: kind === 'moving' ? 88 : 0,
+            });
+            break;
+          }
         }
       }
     }
@@ -1476,27 +1509,44 @@ export class RaceEngine {
       }
     }
 
-    // Camera tracking
+    // Smooth forward-looking camera tracking & dynamic speed zoom
+    const smoothLerp = (factor: number) => Math.min(1, dt * factor);
     if (this.mode === 'demo') {
       const lead = rankRacers(this.racers)[0];
-      const demoHorizontalShift = this.width >= 1024 ? -235 : 0;
-      this.cameraDistanceP1 += (lead.distance - 110 - this.cameraDistanceP1) * Math.min(1, dt * 8);
+      const demoHorizontalShift = this.width >= 1024 ? -120 : 0;
+      this.cameraDistanceP1 += (lead.distance + 40 - this.cameraDistanceP1) * smoothLerp(6.5);
       const targetX =
-        calculateRoadCenterX(this.cameraDistanceP1, this.trackId, this.trackLength) +
+        calculateRoadCenterX(this.cameraDistanceP1 + 160, this.trackId, this.trackLength) +
         demoHorizontalShift;
-      this.cameraXP1 += (targetX - this.cameraXP1) * Math.min(1, dt * 5);
+      this.cameraXP1 += (targetX - this.cameraXP1) * smoothLerp(4.2);
+      const targetZoom = calculateCameraZoom(this.width, this.height, track.roadHalfWidth, false);
+      this.cameraZoomP1 += (targetZoom - this.cameraZoomP1) * smoothLerp(4);
     } else {
+      const isSplit = this.gameMode === 'multiplayer' && Boolean(p1 && p2);
+      const viewW1 = isSplit && this.width >= 768 ? this.width / 2 : this.width;
+      const viewH1 = isSplit && this.width < 768 ? this.height / 2 : this.height;
+
       if (p1) {
-        this.cameraDistanceP1 = p1.distance;
+        const phys1 = getRacerPhysics(p1.id);
+        const speedRatio1 = Math.min(1.3, p1.speed / Math.max(1, phys1.maxSpeed));
+        const forwardLead1 = 90 + speedRatio1 * 95;
+        this.cameraDistanceP1 += (p1.distance + forwardLead1 - this.cameraDistanceP1) * smoothLerp(8.5);
         const targetCamX1 =
-          calculateRoadCenterX(p1.distance, this.trackId, this.trackLength) + p1.laneOffset * 0.25;
-        this.cameraXP1 += (targetCamX1 - this.cameraXP1) * Math.min(1, dt * 10);
+          calculateRoadCenterX(p1.distance + 220, this.trackId, this.trackLength) + p1.laneOffset * 0.24;
+        this.cameraXP1 += (targetCamX1 - this.cameraXP1) * smoothLerp(6.5);
+        const targetZoom1 = calculateCameraZoom(viewW1, viewH1, track.roadHalfWidth, p1.boostTimer > 0);
+        this.cameraZoomP1 += (targetZoom1 - this.cameraZoomP1) * smoothLerp(4.5);
       }
       if (p2) {
-        this.cameraDistanceP2 = p2.distance;
+        const phys2 = getRacerPhysics(p2.id);
+        const speedRatio2 = Math.min(1.3, p2.speed / Math.max(1, phys2.maxSpeed));
+        const forwardLead2 = 90 + speedRatio2 * 95;
+        this.cameraDistanceP2 += (p2.distance + forwardLead2 - this.cameraDistanceP2) * smoothLerp(8.5);
         const targetCamX2 =
-          calculateRoadCenterX(p2.distance, this.trackId, this.trackLength) + p2.laneOffset * 0.25;
-        this.cameraXP2 += (targetCamX2 - this.cameraXP2) * Math.min(1, dt * 10);
+          calculateRoadCenterX(p2.distance + 220, this.trackId, this.trackLength) + p2.laneOffset * 0.24;
+        this.cameraXP2 += (targetCamX2 - this.cameraXP2) * smoothLerp(6.5);
+        const targetZoom2 = calculateCameraZoom(viewW1, viewH1, track.roadHalfWidth, p2.boostTimer > 0);
+        this.cameraZoomP2 += (targetZoom2 - this.cameraZoomP2) * smoothLerp(4.5);
       }
     }
 
@@ -1627,32 +1677,32 @@ export class RaceEngine {
     }
 
     let dangerCenter: number | null = null;
-    let closestDangerDist = 320;
+    let closestDangerDist = 420;
     for (const obs of this.obstacles) {
       const dd = obs.distance - r.distance;
       if (dd > 15 && dd < closestDangerDist) {
-        if (Math.abs(obs.laneOffset - r.laneOffset) < obs.radius + RACER_RADIUS + 18) {
+        if (Math.abs(obs.laneOffset - r.laneOffset) < obs.radius + RACER_RADIUS + 24) {
           closestDangerDist = dd;
           dangerCenter = obs.laneOffset;
         }
       }
     }
 
-    if (dangerCenter !== null && Math.random() < 0.35 + level.aiSkill * 0.65) {
+    if (dangerCenter !== null && Math.random() < 0.4 + level.aiSkill * 0.6) {
       const escapeRight = dangerCenter < 0 ? 1 : -1;
-      r.aiTargetOffset = Math.max(-maxLane, Math.min(maxLane, dangerCenter + escapeRight * 95));
+      r.aiTargetOffset = Math.max(-maxLane, Math.min(maxLane, dangerCenter + escapeRight * 135));
     } else {
       let foundPad = false;
       for (const pad of this.boostPads) {
         const dd = pad.distance - r.distance;
-        if (dd > 30 && dd < 290 && level.aiSkill > 0.5) {
+        if (dd > 30 && dd < 360 && level.aiSkill > 0.45) {
           r.aiTargetOffset = pad.laneOffset;
           foundPad = true;
           break;
         }
       }
-      if (!foundPad && Math.random() < dt * 0.7) {
-        r.aiTargetOffset = (Math.random() * 2 - 1) * (maxLane * 0.72);
+      if (!foundPad && Math.random() < dt * 0.65) {
+        r.aiTargetOffset = (Math.random() * 2 - 1) * (maxLane * 0.78);
       }
     }
 
@@ -1908,6 +1958,7 @@ export class RaceEngine {
     vh: number,
     cameraDistance: number,
     cameraX: number,
+    cameraZoom: number,
     trauma: number,
     focusRacer?: RacerEntity
   ): void {
@@ -1928,6 +1979,7 @@ export class RaceEngine {
       trackLength: this.trackLength,
       cameraDistance,
       cameraX,
+      cameraZoom,
       shakeX,
       shakeY,
       time: this.time,
@@ -1955,7 +2007,17 @@ export class RaceEngine {
       const sideBySide = this.width >= 768;
       if (sideBySide) {
         const halfW = Math.floor(this.width / 2);
-        this.renderViewport(0, 0, halfW, this.height, this.cameraDistanceP1, this.cameraXP1, this.traumaP1, p1);
+        this.renderViewport(
+          0,
+          0,
+          halfW,
+          this.height,
+          this.cameraDistanceP1,
+          this.cameraXP1,
+          this.cameraZoomP1,
+          this.traumaP1,
+          p1
+        );
         this.renderViewport(
           halfW,
           0,
@@ -1963,6 +2025,7 @@ export class RaceEngine {
           this.height,
           this.cameraDistanceP2,
           this.cameraXP2,
+          this.cameraZoomP2,
           this.traumaP2,
           p2
         );
@@ -1973,7 +2036,17 @@ export class RaceEngine {
         this.ctx.fillRect(halfW - 1, 0, 2, this.height);
       } else {
         const halfH = Math.floor(this.height / 2);
-        this.renderViewport(0, 0, this.width, halfH, this.cameraDistanceP1, this.cameraXP1, this.traumaP1, p1);
+        this.renderViewport(
+          0,
+          0,
+          this.width,
+          halfH,
+          this.cameraDistanceP1,
+          this.cameraXP1,
+          this.cameraZoomP1,
+          this.traumaP1,
+          p1
+        );
         this.renderViewport(
           0,
           halfH,
@@ -1981,6 +2054,7 @@ export class RaceEngine {
           this.height - halfH,
           this.cameraDistanceP2,
           this.cameraXP2,
+          this.cameraZoomP2,
           this.traumaP2,
           p2
         );
@@ -1997,6 +2071,7 @@ export class RaceEngine {
         this.height,
         this.cameraDistanceP1,
         this.cameraXP1,
+        this.cameraZoomP1,
         this.traumaP1,
         p1
       );
